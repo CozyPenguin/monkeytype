@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>monkeytype offline</title>
+<style>
+:root{
+  --bg:#323437;
+  --main:#e2b714;
+  --caret:#e2b714;
+  --sub:#646669;
+  --sub-alt:#2c2e31;
+  --text:#d1d0c5;
+  --error:#ca4754;
+  --error-extra:#7e2a33;
+  --roundness:8px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{
+  background:var(--bg);
+  color:var(--sub);
+  font-family:"JetBrains Mono","Roboto Mono","Cascadia Code","Fira Code","Consolas",monospace;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  -webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+  user-select:none;
+}
+::selection{background:var(--main);color:var(--bg)}
+#app{width:100%;max-width:1000px;min-height:100vh;display:flex;flex-direction:column;padding:2rem 1.5rem 1rem;gap:1.5rem}
+header{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+.logo{display:flex;align-items:center;gap:.75rem;font-weight:800;font-size:1.6rem;color:var(--text);letter-spacing:-.02em}
+.logo i{color:var(--main);font-style:normal}
+.logo small{font-weight:400;font-size:.7rem;color:var(--sub);margin-left:.5rem;letter-spacing:.05em;text-transform:uppercase}
+#config{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;justify-content:center;background:var(--sub-alt);padding:.4rem .7rem;border-radius:var(--roundness);width:fit-content;margin:0 auto;max-width:100%}
+.cfg-group{display:flex;gap:.25rem;align-items:center}
+.cfg-group+.cfg-group{border-left:1px solid var(--bg);padding-left:.75rem;margin-left:.25rem}
+.cfg-btn{
+  background:transparent;border:none;color:var(--sub);font:inherit;font-size:.85rem;padding:.3rem .55rem;border-radius:6px;cursor:pointer;transition:.15s;display:flex;align-items:center;gap:.25rem
+}
+.cfg-btn:hover{color:var(--text)}
+.cfg-btn.active{color:var(--main);background:rgba(0,0,0,.1)}
+.cfg-btn .icon{font-size:.9em;opacity:.7}
+#timer{font-size:1.3rem;color:var(--main);min-height:1.6em;height:1.6em;transition:.2s}
+#timer.hidden{opacity:0}
+main{flex:1;display:flex;flex-direction:column;justify-content:center;gap:1rem;position:relative}
+#wordsWrapper{position:relative;overflow:hidden;height:calc(3*2.2rem + 1rem);outline:none}
+#words{display:flex;flex-wrap:wrap;gap:.6em 1em;align-content:flex-start;position:relative;transition:transform .2s ease;will-change:transform}
+.word{display:flex;position:relative}
+.letter{position:relative;color:var(--sub);transition:color .05s}
+.letter.correct{color:var(--text)}
+.letter.incorrect{color:var(--error)}
+.letter.extra{color:var(--error-extra)}
+.word.error{border-bottom:2px solid var(--error)}
+#caret{
+  position:absolute;width:3px;background:var(--caret);border-radius: var(--roundness);
+  transition:left .08s ease, top .08s ease; animation:blink 1.2s infinite; z-index:2; pointer-events:none
+}
+@keyframes blink{0%,50%{opacity:1}51%,100%{opacity:0}}
+#focus{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  background:rgba(50,52,55,.92);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  z-index:5;border-radius:var(--roundness);cursor:pointer;transition:.2s;color:var(--text);font-size:1rem;text-align:center;flex-direction:column;gap:.6rem
+}
+#focus.hidden{display:none}
+#focus kbd{background:var(--sub-alt);border:1px solid var(--sub);border-bottom-width:2px;padding:.15rem .4rem;border-radius:4px;font-family:inherit;font-size:.9em;color:var(--text)}
+#result{display:none;flex-direction:column;gap:2rem;animation:fade .3s ease}
+#result.visible{display:flex}
+@keyframes fade{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.stats{display:flex;flex-wrap:wrap;gap:2rem 3rem;align-items:flex-end}
+.stat{display:flex;flex-direction:column;gap:.25rem}
+.stat .label{font-size:.85rem;color:var(--sub);text-transform:lowercase}
+.stat .value{font-size:2.2rem;color:var(--main);line-height:1}
+.stat.wpm .value{font-size:4rem}
+.stat .sub{font-size:.85rem;color:var(--sub)}
+.char-stats{font-size:1rem;color:var(--sub)}
+.char-stats span.correct{color:var(--text)} .char-stats span.incorrect{color:var(--error)} .char-stats span.extra{color:var(--error-extra)}
+.actions{display:flex;flex-wrap:wrap;gap:.75rem}
+.btn{
+  background:var(--sub-alt);color:var(--sub);border:none;border-radius:var(--roundness);
+  padding:.7rem 1.2rem;font:inherit;font-size:.9rem;cursor:pointer;transition:.15s;display:flex;align-items:center;gap:.5rem
+}
+.btn:hover{color:var(--text);background:#3a3c3f}
+.btn.primary{background:var(--text);color:var(--bg)} .btn.primary:hover{background:var(--main)}
+#restartHint{
+  position:fixed;bottom:2rem;left:50%;transform:translateX(-50%) translateY(20px);
+  background:var(--sub-alt);color:var(--sub);padding:.6rem 1rem;border-radius:999px;font-size:.85rem;
+  opacity:0;pointer-events:none;transition:.2s;z-index:20;border:1px solid var(--bg)
+}
+#restartHint.visible{opacity:1;transform:translateX(-50%) translateY(0);color:var(--text)}
+footer{margin-top:auto;padding-top:1.5rem;display:flex;justify-content:space-between;flex-wrap:wrap;gap:.5rem;font-size:.8rem;color:var(--sub);opacity:.8}
+footer a{color:inherit;text-decoration:none;border-bottom:1px dotted}
+footer a:hover{color:var(--text)}
+#hiddenInput{
+  position:fixed;left:-9999px;top:-9999px;opacity:0;width:1px;height:1px;
+}
+@media (max-width:700px){
+  #app{padding:1rem .8rem}
+  #words{font-size:1.1rem}
+  #wordsWrapper{height:calc(3*2rem + .5rem)}
+  .stats{gap:1.2rem 1.5rem}
+  .stat .value{font-size:1.6rem}
+  .stat.wpm .value{font-size:2.8rem}
+  .cfg-group+.cfg-group{border-left:none;padding-left:0;margin-left:0}
+  #config{justify-content:flex-start}
+}
+#words{font-size:1.5rem;line-height:2.2rem;letter-spacing:.02em}
+.caps{position:fixed;top:1rem;left:50%;transform:translateX(-50%);background:var(--error);color:var(--text);padding:.4rem .8rem;border-radius:999px;font-size:.85rem;display:none;z-index:30}
+.caps.visible{display:block}
+</style>
+</head>
+<body>
+<div class="caps" id="caps">Caps Lock</div>
+<div id="restartHint"><kbd>Tab</kbd> + <kbd>Enter</kbd> – restart test</div>
+<input id="hiddenInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-hidden="true">
+<div id="app">
+<header>
+<div class="logo"><span><i>mon</i>keytype</span><small>offline</small></div>
+<div style="font-size:.8rem;color:var(--sub)">single file • no tracker • <span id="keycount">0</span> keys</div>
+</header>
+
+<div id="config">
+<div class="cfg-group" id="g-punct">
+<button class="cfg-btn" data-cfg="punctuation">punctuation</button>
+<button class="cfg-btn" data-cfg="numbers">numbers</button>
+</div>
+<div class="cfg-group" id="g-mode">
+<button class="cfg-btn active" data-mode="time">time</button>
+<button class="cfg-btn" data-mode="words">words</button>
+</div>
+<div class="cfg-group" id="g-time">
+<button class="cfg-btn active" data-time="15">15</button>
+<button class="cfg-btn active" data-time="30">30</button>
+<button class="cfg-btn" data-time="60">60</button>
+<button class="cfg-btn" data-time="120">120</button>
+</div>
+<div class="cfg-group" id="g-words" style="display:none">
+<button class="cfg-btn" data-words="10">10</button>
+<button class="cfg-btn active" data-words="25">25</button>
+<button class="cfg-btn" data-words="50">50</button>
+<button class="cfg-btn" data-words="100">100</button>
+<button class="cfg-btn" data-words="200">200</button>
+</div>
+</div>
+
+<main>
+<div id="timer">30</div>
+<div id="wordsWrapper" tabindex="-1">
+<div id="words"></div>
+<div id="caret"></div>
+<div id="focus"><div>Click here or start typing to focus</div><div style="font-size:.85rem;color:var(--sub)">Focus lost • <kbd>click</kbd> to continue</div></div>
+</div>
+
+<div id="result">
+<div class="stats">
+<div class="stat wpm"><div class="label">wpm</div><div class="value" id="r-wpm">0</div><div class="sub" id="r-wpm-sub"></div></div>
+<div class="stat"><div class="label">acc</div><div class="value" id="r-acc">0%</div></div>
+<div class="stat"><div class="label">raw</div><div class="value" id="r-raw">0</div></div>
+<div class="stat"><div class="label">characters</div><div class="value char-stats" id="r-chars">0/0/0/0</div><div class="sub">correct/incorrect/extra/missed</div></div>
+<div class="stat"><div class="label">time</div><div class="value" id="r-time">0s</div></div>
+<div class="stat"><div class="label">test type</div><div class="value" id="r-type" style="font-size:1.2rem;color:var(--sub)">time 30</div></div>
+</div>
+<div class="actions">
+<button class="btn primary" id="btn-restart">↻ Restart</button>
+<button class="btn" id="btn-next">Next test →</button>
+<button class="btn" id="btn-copy">Copy result</button>
+</div>
+</div>
+</main>
+
+<footer>
+<span>offline build • works without internet • press <kbd>Tab</kbd>+<kbd>Enter</kbd> to restart • no cookies • your best <span id="best">–</span></span>
+<span><a href="#" onclick="localStorage.clear();location.reload();return false">clear data</a> • monkeytype inspired</span>
+</footer>
+</div>
+
+<script>
+const WORDS = ["the", "of", "to", "and", "a", "in", "is", "it", "you", "that", "he", "was", "for", "on", "are", "with", "as", "I", "his", "they", "be", "at", "one", "have", "this", "from", "or", "had", "by", "not", "word", "but", "what", "some", "we", "can", "out", "other", "were", "all", "there", "when", "up", "use", "your", "how", "said", "an", "each", "she", "which", "do", "their", "time", "if", "will", "way", "about", "many", "then", "them", "write", "would", "like", "so", "these", "her", "long", "make", "thing", "see", "him", "two", "has", "look", "more", "day", "could", "go", "come", "did", "number", "sound", "no", "most", "people", "my", "over", "know", "water", "than", "call", "first", "who", "may", "down", "side", "been", "now", "find", "any", "new", "work", "part", "take", "get", "place", "made", "live", "where", "after", "back", "little", "only", "round", "man", "year", "came", "show", "every", "good", "me", "give", "our", "under", "name", "very", "through", "just", "form", "sentence", "great", "think", "say", "help", "low", "line", "differ", "turn", "cause", "much", "mean", "before", "move", "right", "boy", "old", "too", "same", "tell", "does", "set", "three", "want", "air", "well", "also", "play", "small", "end", "put", "home", "read", "hand", "port", "large", "spell", "add", "even", "land", "here", "must", "big", "high", "such", "follow", "act", "why", "ask", "men", "change", "went", "light", "kind", "off", "need", "house", "picture", "try", "us", "again", "animal", "point", "mother", "world", "near", "build", "self", "earth", "father", "head", "stand", "own", "page", "should", "country", "found", "answer", "school", "grow", "study", "still", "learn", "plant", "cover", "food", "sun", "four", "between", "state", "keep", "eye", "never", "last", "let", "thought", "city", "tree", "cross", "farm", "hard", "start", "might", "story", "saw", "far", "sea", "draw", "left", "late", "run", "while", "press", "close", "night", "real", "life", "few", "north", "open", "seem", "together", "next", "white", "children", "begin", "got", "walk", "example", "ease", "paper", "group", "always", "music", "those", "both", "mark", "often", "letter", "until", "mile", "river", "car", "feet", "care", "second", "book", "carry", "took", "science", "eat", "room", "friend", "began", "idea", "fish", "mountain", "stop", "once", "base", "hear", "horse", "cut", "sure", "watch", "color", "face", "wood", "main", "enough", "plain", "girl", "usual", "young", "ready", "above", "ever", "red", "list", "though", "feel", "talk", "bird", "soon", "body", "dog", "family", "direct", "pose", "leave", "song", "measure", "door", "product", "black", "short", "numeral", "class", "wind", "question", "happen", "complete", "ship", "area", "half", "rock", "order", "fire", "south", "problem", "piece", "told", "knew", "pass", "since", "top", "whole", "king", "space", "heard", "best", "hour", "better", "true", "during", "hundred", "five", "remember", "step", "early", "hold", "west", "ground", "interest", "reach", "fast", "verb", "sing", "listen", "six", "table", "travel", "less", "morning", "ten", "simple", "several", "vowel", "toward", "war", "lay", "against", "pattern", "slow", "center", "love", "person", "money", "serve", "appear", "road", "map", "rain", "rule", "govern", "pull", "cold", "notice", "voice", "unit", "power", "town", "fine", "certain", "fly", "fall", "lead", "cry", "dark", "machine", "note", "wait", "plan", "figure", "star", "box", "noun", "field", "rest", "correct", "able", "pound", "done", "beauty", "drive", "stood", "contain", "front", "teach", "week", "final", "gave", "green", "oh", "quick", "develop", "ocean", "warm", "free", "minute", "strong", "special", "mind", "behind", "clear", "tail", "produce", "fact", "street", "inch", "multiply", "nothing", "course", "stay", "wheel", "full", "force", "blue", "object", "decide", "surface", "deep", "moon", "island", "foot", "system", "busy", "test", "record", "boat", "common", "gold", "possible", "plane", "stead", "dry", "wonder", "laugh", "thousand", "ago", "ran", "check", "game", "shape", "equate", "hot", "miss", "brought", "heat", "snow", "tire", "bring", "yes", "distant", "fill", "east", "paint", "language", "among", "grand", "ball", "yet", "wave", "drop", "heart", "am", "present", "heavy", "dance", "engine", "position", "arm", "wide", "sail", "material", "size", "vary", "settle", "speak", "weight", "general", "ice", "matter", "circle", "pair", "include", "divide", "syllable", "felt", "perhaps", "pick", "sudden", "count", "square", "reason", "length", "represent", "art", "subject", "region", "energy", "hunt", "probable", "bed", "brother", "egg", "ride", "cell", "believe", "fraction", "forest", "sit", "race", "window", "store", "summer", "train", "sleep", "prove", "lone", "leg", "exercise", "wall", "catch", "mount", "wish", "sky", "board", "joy", "winter", "sat", "written", "wild", "instrument", "kept", "glass", "grass", "cow", "job", "edge", "sign", "visit", "past", "soft", "fun", "bright", "gas", "weather", "month", "million", "bear", "finish", "happy", "hope", "flower", "clothes", "strange", "gone", "jump", "baby", "eight", "village", "meet", "root", "buy", "raise", "solve", "metal", "whether", "push", "seven", "paragraph", "third", "shall", "held", "hair", "describe", "cook", "floor", "either", "result", "burn", "hill", "safe", "cat", "century", "consider", "type", "law", "bit", "coast", "copy", "phrase", "silent", "tall", "sand", "soil", "roll", "temperature", "finger", "industry", "value", "fight", "lie", "beat", "excite", "natural", "view", "sense", "ear", "else", "quite", "broke", "case", "middle", "kill", "son", "lake", "moment", "scale", "loud", "spring", "observe", "child", "straight", "consonant", "nation", "dictionary", "milk", "speed", "method", "organ", "pay", "age", "section", "dress", "cloud", "surprise", "quiet", "stone", "tiny", "climb", "cool", "design", "poor", "lot", "experiment", "bottom", "key", "iron", "single", "stick", "flat", "twenty", "skin", "smile", "crease", "hole", "trade", "melody", "trip", "office", "receive", "row", "mouth", "exact", "symbol", "die", "least", "trouble", "shout", "except", "wrote", "seed", "tone", "join", "suggest", "clean", "break", "lady", "yard", "rise", "bad", "blow", "oil", "blood", "touch", "grew", "cent", "mix", "team", "wire", "cost", "lost", "brown", "wear", "garden", "equal", "sent", "choose", "fell", "fit", "flow", "fair", "bank", "collect", "save", "control", "decimal", "gentle", "woman", "captain", "practice", "separate", "difficult", "doctor", "please", "protect", "noon", "whose", "locate", "ring", "character", "insect", "caught", "period", "indicate", "radio", "spoke", "atom", "human", "history", "effect", "electric", "expect", "crop", "modern", "element", "hit", "student", "corner", "party", "supply", "bone", "rail", "imagine", "provide", "agree", "thus", "capital", "chair", "danger", "fruit", "rich", "thick", "soldier", "process", "operate", "guess", "necessary", "sharp", "wing", "create", "neighbor", "wash", "bat", "rather", "crowd", "corn", "compare", "poem", "string", "bell", "depend", "meat", "rub", "tube", "famous", "dollar", "stream", "fear", "sight", "thin", "triangle", "planet", "hurry", "chief", "colony", "clock", "mine", "tie", "enter", "major", "fresh", "search", "send", "yellow", "gun", "allow", "print", "dead", "spot", "desert", "suit", "current", "lift", "rose", "continue", "block", "chart", "hat", "sell", "success", "company", "subtract", "event", "particular", "deal", "swim", "term", "opposite", "wife", "shoe", "shoulder", "spread", "arrange", "camp", "invent", "cotton", "born", "determine", "quart", "nine", "truck", "noise", "level", "chance", "gather", "shop", "stretch", "throw", "shine", "property", "column", "molecule", "select", "wrong", "gray", "repeat", "require", "broad", "prepare", "salt", "nose", "plural", "anger", "claim", "continent", "oxygen", "sugar", "death", "pretty", "skill", "women", "season", "solution", "magnet", "silver", "thank", "branch", "match", "suffix", "especially", "fig", "afraid", "huge", "sister", "steel", "discuss", "forward", "similar", "guide", "experience", "score", "apple", "bought", "led", "pitch", "coat", "mass", "card", "band", "rope", "slip", "win", "dream", "evening", "condition", "feed", "tool", "total", "basic", "smell", "valley", "nor", "double", "seat", "arrive", "master", "track", "parent", "shore", "division", "sheet", "substance", "favor", "connect", "post", "spend", "chord", "fat", "glad", "original", "share", "station", "dad", "bread", "charge", "proper", "bar", "offer", "segment", "duck", "instant", "market", "degree", "populate", "chick", "dear", "enemy", "reply", "drink", "occur", "support", "speech", "nature", "range", "steam", "motion", "path", "liquid", "log", "meant", "quotient", "teeth", "shell", "neck", "program", "public", "universe"];
+
+const defaultCfg = {mode:'time', time:30, words:50, punctuation:false, numbers:false};
+function loadCfg(){
+  try{const s=localStorage.getItem('offlineMonkeyCfg'); if(s) return {...defaultCfg, ...JSON.parse(s)} }catch(e){}
+  return {...defaultCfg};
+}
+let cfg = loadCfg();
+function saveCfg(){localStorage.setItem('offlineMonkeyCfg', JSON.stringify(cfg));}
+
+const els = {
+  words: document.getElementById('words'),
+  wrapper: document.getElementById('wordsWrapper'),
+  caret: document.getElementById('caret'),
+  focus: document.getElementById('focus'),
+  timer: document.getElementById('timer'),
+  result: document.getElementById('result'),
+  rWpm: document.getElementById('r-wpm'),
+  rAcc: document.getElementById('r-acc'),
+  rRaw: document.getElementById('r-raw'),
+  rChars: document.getElementById('r-chars'),
+  rTime: document.getElementById('r-time'),
+  rType: document.getElementById('r-type'),
+  hidden: document.getElementById('hiddenInput'),
+  hint: document.getElementById('restartHint'),
+  caps: document.getElementById('caps'),
+  best: document.getElementById('best'),
+  keycount: document.getElementById('keycount'),
+};
+
+let state = {
+  words: [],
+  input: [],
+  curWord:0,
+  scroll:0,
+  started:false,
+  finished:false,
+  startTime:0,
+  timerIv:null,
+  timeLeft: cfg.time,
+  keyCount:0,
+  tabDown:false,
+};
+
+let isFocused=false;
+
+function getRandomWord(){
+  return WORDS[Math.floor(Math.random()*WORDS.length)];
+}
+function applyPunct(word){
+  if(!cfg.punctuation) return word;
+  let w = word;
+  if(Math.random()<0.2){
+    w = w.charAt(0).toUpperCase()+w.slice(1);
+  }
+  if(Math.random()<0.28){
+    const punct = ['.', ',', '!', '?', ';', ':', "'"];
+    const p = punct[Math.floor(Math.random()*punct.length)];
+    if(p==="'") w = "'" + w + "'";
+    else w = w + p;
+  }
+  if(Math.random()<0.06){
+    w = '"' + w + '"';
+  }
+  if(Math.random()<0.03){
+    w = '(' + w + ')';
+  }
+  return w;
+}
+function makeNumber(){
+  const t = Math.random();
+  if(t<0.4) return Math.floor(Math.random()*1000).toString();
+  if(t<0.7) return Math.floor(Math.random()*100).toString();
+  if(t<0.85) return (Math.random()*100).toFixed(2);
+  return Math.floor(Math.random()*10000).toString();
+}
+function genWord(){
+  if(cfg.numbers && Math.random()<0.12) {
+    let w = makeNumber();
+    return applyPunct(w);
+  }
+  return applyPunct(getRandomWord());
+}
+function genWords(count){
+  const arr=[];
+  for(let i=0;i<count;i++) arr.push(genWord());
+  return arr;
+}
+
+function renderWords(){
+  els.words.innerHTML='';
+  state.words.forEach((w, idx)=>{
+    const div=document.createElement('div');
+    div.className='word';
+    for(const ch of w){
+      const s=document.createElement('span');
+      s.className='letter';
+      s.textContent=ch;
+      div.appendChild(s);
+    }
+    els.words.appendChild(div);
+  });
+  state.input = new Array(state.words.length).fill('');
+  state.curWord=0;
+  state.scroll=0;
+  els.words.style.transform='translateY(0)';
+  updateCaret(true);
+  updateWordHighlight();
+}
+
+function ensureMoreWords(){
+  if(cfg.mode!=='time') return;
+  if(state.words.length - state.curWord < 50){
+    const more = genWords(80);
+    more.forEach(w=>{
+      state.words.push(w);
+      state.input.push('');
+      const div=document.createElement('div');
+      div.className='word';
+      for(const ch of w){
+        const s=document.createElement('span');
+        s.className='letter';
+        s.textContent=ch;
+        div.appendChild(s);
+      }
+      els.words.appendChild(div);
+    });
+  }
+}
+
+function updateWordHighlight(){
+  const words = els.words.children;
+  for(let i=0;i<words.length;i++){
+    const el = words[i];
+    if(i===state.curWord) el.classList.add('active');
+    else el.classList.remove('active');
+  }
+}
+
+function updateWordDisplay(idx){
+  const wordEl = els.words.children[idx];
+  if(!wordEl) return;
+  const expected = state.words[idx]||'';
+  const typed = state.input[idx]||'';
+  for(let i=0;i<expected.length;i++){
+    let letterEl = wordEl.children[i];
+    if(!letterEl) continue;
+    letterEl.classList.remove('correct','incorrect','extra');
+    if(i < typed.length){
+      if(typed[i]===expected[i]) letterEl.classList.add('correct');
+      else letterEl.classList.add('incorrect');
+    }
+  }
+  while(wordEl.children.length > expected.length){
+    if(wordEl.children.length > Math.max(expected.length, typed.length)){
+      wordEl.removeChild(wordEl.lastChild);
+    } else break;
+  }
+  if(typed.length > expected.length){
+    for(let i=expected.length;i<typed.length;i++){
+      if(i < wordEl.children.length){
+        const extraEl = wordEl.children[i];
+        extraEl.classList.remove('correct');
+        extraEl.classList.add('incorrect','extra');
+        extraEl.textContent = typed[i];
+      } else {
+        const extraEl=document.createElement('span');
+        extraEl.className='letter incorrect extra';
+        extraEl.textContent=typed[i];
+        wordEl.appendChild(extraEl);
+      }
+    }
+  }
+  if(idx < state.curWord){
+    if(typed===expected) {wordEl.classList.remove('error');}
+    else {wordEl.classList.add('error');}
+  } else {
+    wordEl.classList.remove('error');
+  }
+}
+
+function updateCaret(forceInstant){
+  const wordEl = els.words.children[state.curWord];
+  if(!wordEl || state.finished){
+    els.caret.style.display='none';
+    return;
+  }
+  if(!isFocused){els.caret.style.display='none'; return;}
+  els.caret.style.display='block';
+  const input = state.input[state.curWord]||'';
+  const letterIdx = input.length;
+  let target;
+  let after=false;
+  if(letterIdx < wordEl.children.length){
+    target = wordEl.children[letterIdx];
+  } else {
+    target = wordEl.children[wordEl.children.length-1];
+    after=true;
+    if(!target){
+      const r = wordEl.getBoundingClientRect();
+      const wr = els.wrapper.getBoundingClientRect();
+      els.caret.style.left = (r.left - wr.left) + 'px';
+      els.caret.style.top = (r.top - wr.top) + 'px';
+      els.caret.style.height = r.height + 'px';
+      return;
+    }
+  }
+  const wrapperRect = els.wrapper.getBoundingClientRect();
+  const targetRect = target.getBoundingClientRect();
+  let left = after ? targetRect.right - wrapperRect.left : targetRect.left - wrapperRect.left;
+  let top = targetRect.top - wrapperRect.top;
+  els.caret.style.left = left + 'px';
+  els.caret.style.top = top + 'px';
+  els.caret.style.height = targetRect.height + 'px';
+
+  const wordTop = wordEl.offsetTop;
+  const rowHeight = wordEl.offsetHeight + 8;
+  let newScroll = state.scroll;
+  if(wordTop < state.scroll){
+    newScroll = wordTop - rowHeight;
+    if(newScroll<0) newScroll=0;
+  } else {
+    const wrapperH = els.wrapper.clientHeight;
+    const lineThreshold = state.scroll + wrapperH - rowHeight*1.5;
+    if(wordTop > lineThreshold){
+      newScroll = wordTop - wrapperH + rowHeight*2;
+    }
+  }
+  const linesFromTop = Math.floor(wordTop / (rowHeight||40));
+  const scrollLines = Math.floor(state.scroll / (rowHeight||40));
+  if(linesFromTop - scrollLines >= 2){
+    newScroll = (linesFromTop-1)*(rowHeight||40);
+  }
+  if(newScroll<0) newScroll=0;
+  if(newScroll!==state.scroll){
+    state.scroll = newScroll;
+    els.words.style.transform = `translateY(-${state.scroll}px)`;
+    if(!forceInstant){
+      requestAnimationFrame(()=>updateCaret(true));
+      return;
+    }
+  }
+}
+
+function startTimer(){
+  if(state.started) return;
+  state.started=true;
+  state.startTime=Date.now();
+  if(cfg.mode==='time'){
+    state.timeLeft=cfg.time;
+    els.timer.textContent=state.timeLeft;
+    state.timerIv=setInterval(()=>{
+      const elapsed = Math.floor((Date.now()-state.startTime)/1000);
+      const left = cfg.time - elapsed;
+      if(left<=0){
+        els.timer.textContent='0';
+        finish();
+      } else {
+        els.timer.textContent=left;
+        state.timeLeft=left;
+      }
+    },100);
+  } else {
+    els.timer.textContent='0';
+    state.timerIv=setInterval(()=>{
+      const elapsed = Math.floor((Date.now()-state.startTime)/1000);
+      els.timer.textContent=elapsed;
+    },100);
+  }
+}
+
+function calcStats(elapsedSec){
+  let correctChars=0, incorrectChars=0, extraChars=0, missedChars=0, correctSpaces=0, totalSpaces=0;
+  let correctWords=0;
+  for(let i=0;i<state.words.length;i++){
+    if(i>state.curWord) break;
+    const exp = state.words[i];
+    const typed = state.input[i]||'';
+    if(i<state.curWord) {
+      totalSpaces++;
+      if(typed===exp) correctSpaces++;
+    }
+    if(typed==='') {
+      if(i<state.curWord){missedChars+=exp.length;}
+      continue;
+    }
+    const ml = Math.min(exp.length, typed.length);
+    for(let j=0;j<ml;j++){
+      if(typed[j]===exp[j]) correctChars++;
+      else incorrectChars++;
+    }
+    if(typed.length>exp.length) extraChars+= typed.length - exp.length;
+    else if(i<state.curWord) missedChars+= exp.length - typed.length;
+    else if(state.finished) missedChars+= exp.length - typed.length;
+    if(typed===exp) correctWords++;
+  }
+  const totalTyped = correctChars + incorrectChars + extraChars + totalSpaces;
+  const correctTypedWithSpaces = correctChars + correctSpaces;
+  const mins = elapsedSec/60;
+  const wpm = mins>0 ? (correctTypedWithSpaces/5)/mins : 0;
+  const raw = mins>0 ? (totalTyped/5)/mins : 0;
+  const accDen = correctChars+incorrectChars+extraChars;
+  const acc = accDen>0 ? (correctChars/accDen)*100 : 100;
+  return {correctChars, incorrectChars, extraChars, missedChars, correctSpaces, totalSpaces, correctWords, wpm, raw, acc, totalTyped, correctTypedWithSpaces};
+}
+
+function finish(){
+  if(state.finished) return;
+  state.finished=true;
+  clearInterval(state.timerIv);
+  const elapsed = cfg.mode==='time' ? cfg.time : (Date.now()-state.startTime)/1000;
+  const stats = calcStats(elapsed);
+  showResult(stats, elapsed);
+  els.wrapper.classList.add('finished');
+  els.caret.style.display='none';
+}
+
+function showResult(stats, elapsed){
+  els.result.classList.add('visible');
+  els.wrapper.style.display='none';
+  els.timer.classList.add('hidden');
+  els.rWpm.textContent = Math.round(stats.wpm).toString();
+  els.rRaw.textContent = Math.round(stats.raw).toString();
+  els.rAcc.textContent = Math.round(stats.acc) + '%';
+  els.rChars.innerHTML = `<span class="correct">${stats.correctChars}</span>/<span class="incorrect">${stats.incorrectChars}</span>/<span class="extra">${stats.extraChars}</span>/${stats.missedChars}`;
+  els.rTime.textContent = (cfg.mode==='time'? cfg.time+'s' : elapsed.toFixed(1)+'s');
+  els.rType.textContent = `${cfg.mode} ${cfg.mode==='time'? cfg.time : cfg.words}${cfg.punctuation?' + punct':''}${cfg.numbers?' + num':''}`;
+  document.getElementById('r-wpm-sub').textContent = `${stats.correctWords} correct words - ${stats.correctChars + stats.correctSpaces} chars`;
+  const bestKey = 'offlineBestWpm';
+  const prevBest = parseInt(localStorage.getItem(bestKey)||'0',10);
+  if(stats.wpm>prevBest){
+    localStorage.setItem(bestKey, Math.round(stats.wpm).toString());
+    els.best.textContent = Math.round(stats.wpm)+' (new!)';
+  } else {
+    els.best.textContent = prevBest? prevBest.toString() : '--';
+  }
+  localStorage.setItem('offlineLastStats', JSON.stringify({wpm:stats.wpm, acc:stats.acc, time:Date.now()}));
+}
+
+function hideResult(){
+  els.result.classList.remove('visible');
+  els.wrapper.style.display='';
+  els.wrapper.classList.remove('finished');
+  els.timer.classList.remove('hidden');
+}
+
+function newTest(){
+  clearInterval(state.timerIv);
+  state.started=false;
+  state.finished=false;
+  state.startTime=0;
+  state.timeLeft=cfg.time;
+  if(cfg.mode==='time'){
+    state.words = genWords(200);
+    els.timer.textContent = cfg.time.toString();
+  } else {
+    state.words = genWords(cfg.words);
+    els.timer.textContent='0';
+  }
+  hideResult();
+  renderWords();
+  focusTest();
+  updateCaret(true);
+  const best = localStorage.getItem('offlineBestWpm');
+  els.best.textContent = best||'--';
+}
+
+function focusTest(){
+  els.hidden.focus({preventScroll:true});
+  isFocused=true;
+  els.wrapper.classList.add('focused');
+  els.focus.classList.add('hidden');
+  updateCaret(true);
+}
+function blurTest(){
+  isFocused=false;
+  els.wrapper.classList.remove('focused');
+  els.focus.classList.remove('hidden');
+  els.caret.style.display='none';
+}
+
+function handleKey(key){
+  if(state.finished) return;
+  if(key.length===1){
+    startTimer();
+    const exp = state.words[state.curWord]||'';
+    if(state.input[state.curWord].length < exp.length + 12){
+      state.input[state.curWord] += key;
+      state.keyCount++;
+      els.keycount.textContent = state.keyCount.toString();
+      updateWordDisplay(state.curWord);
+      updateCaret();
+    }
+  } else if(key==='Backspace'){
+    if(state.input[state.curWord].length>0){
+      state.input[state.curWord] = state.input[state.curWord].slice(0,-1);
+      updateWordDisplay(state.curWord);
+      updateCaret();
+    } else {
+      if(state.curWord>0){
+        const prevIdx = state.curWord-1;
+        const prevInput = state.input[prevIdx];
+        const prevExp = state.words[prevIdx];
+        if(prevInput!==prevExp){
+          state.curWord = prevIdx;
+          updateWordHighlight();
+          updateWordDisplay(state.curWord);
+          updateCaret();
+        }
+      }
+    }
+  } else if(key===' '){
+    if(state.input[state.curWord]==='') return;
+    updateWordDisplay(state.curWord);
+    state.curWord++;
+    ensureMoreWords();
+    if(cfg.mode==='words' && state.curWord >= cfg.words){
+      finish();
+      return;
+    }
+    updateWordHighlight();
+    updateCaret();
+  }
+}
+
+function handleCtrlBackspace(){
+  if(state.input[state.curWord].length>0){
+    state.input[state.curWord]='';
+    updateWordDisplay(state.curWord);
+    updateCaret();
+  }
+}
+
+function syncConfigUI(){
+  document.querySelectorAll('.cfg-btn').forEach(b=>b.classList.remove('active'));
+  if(cfg.punctuation) document.querySelector('[data-cfg="punctuation"]').classList.add('active');
+  if(cfg.numbers) document.querySelector('[data-cfg="numbers"]').classList.add('active');
+  const modeBtn = document.querySelector(`[data-mode="${cfg.mode}"]`);
+  if(modeBtn) modeBtn.classList.add('active');
+  if(cfg.mode==='time'){
+    document.getElementById('g-time').style.display='';
+    document.getElementById('g-words').style.display='none';
+    const tb = document.querySelector(`[data-time="${cfg.time}"]`);
+    if(tb) tb.classList.add('active');
+  } else {
+    document.getElementById('g-time').style.display='none';
+    document.getElementById('g-words').style.display='';
+    const wb = document.querySelector(`[data-words="${cfg.words}"]`);
+    if(wb) wb.classList.add('active');
+  }
+}
+
+document.querySelectorAll('[data-cfg]').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    const k = btn.dataset.cfg;
+    cfg[k]=!cfg[k];
+    saveCfg();
+    syncConfigUI();
+    newTest();
+  });
+});
+document.querySelectorAll('[data-mode]').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    cfg.mode=btn.dataset.mode;
+    saveCfg();
+    syncConfigUI();
+    newTest();
+  });
+});
+document.querySelectorAll('[data-time]').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    cfg.time=parseInt(btn.dataset.time,10);
+    cfg.mode='time';
+    saveCfg();
+    syncConfigUI();
+    newTest();
+  });
+});
+document.querySelectorAll('[data-words]').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    cfg.words=parseInt(btn.dataset.words,10);
+    cfg.mode='words';
+    saveCfg();
+    syncConfigUI();
+    newTest();
+  });
+});
+
+els.wrapper.addEventListener('click', focusTest);
+els.focus.addEventListener('click', focusTest);
+
+document.addEventListener('keydown',(e)=>{
+  if(e.getModifierState && e.getModifierState('CapsLock')) els.caps.classList.add('visible');
+  else els.caps.classList.remove('visible');
+
+  if(e.key==='Tab'){
+    e.preventDefault();
+    state.tabDown=true;
+    els.hint.classList.add('visible');
+  }
+  if(state.tabDown && e.key==='Enter'){
+    e.preventDefault();
+    els.hint.classList.remove('visible');
+    state.tabDown=false;
+    newTest();
+    return;
+  }
+  if(e.key==='Enter' && state.finished){
+    newTest();
+    return;
+  }
+  if(e.ctrlKey || e.metaKey){
+    if(e.key==='Backspace'){
+      e.preventDefault();
+      handleCtrlBackspace();
+      return;
+    }
+    return;
+  }
+  if(e.key==='Escape'){
+    blurTest();
+    return;
+  }
+  if(!isFocused && e.key.length===1 && !e.ctrlKey && !e.metaKey && !e.altKey){
+    focusTest();
+  }
+  if(isFocused){
+    if(e.key===' '){
+      e.preventDefault();
+      handleKey(' ');
+    } else if(e.key==='Backspace'){
+      e.preventDefault();
+      handleKey('Backspace');
+    } else if(e.key.length===1){
+      e.preventDefault();
+      handleKey(e.key);
+    }
+  }
+});
+
+document.addEventListener('keyup',(e)=>{
+  if(e.key==='Tab'){
+    state.tabDown=false;
+    setTimeout(()=>els.hint.classList.remove('visible'), 800);
+  }
+  if(e.getModifierState && !e.getModifierState('CapsLock')){
+    els.caps.classList.remove('visible');
+  }
+});
+
+window.addEventListener('resize',()=>updateCaret(true));
+
+document.getElementById('btn-restart').addEventListener('click', newTest);
+document.getElementById('btn-next').addEventListener('click', newTest);
+document.getElementById('btn-copy').addEventListener('click',()=>{
+  const txt = `wpm ${els.rWpm.textContent} acc ${els.rAcc.textContent} raw ${els.rRaw.textContent} time ${els.rTime.textContent} type ${els.rType.textContent}`;
+  navigator.clipboard?.writeText(txt).then(()=>{const b=document.getElementById('btn-copy'); const old=b.textContent; b.textContent='Copied!'; setTimeout(()=>b.textContent=old,1500);});
+});
+
+els.hidden.addEventListener('blur',()=>{
+  setTimeout(()=>{
+    if(document.activeElement!==els.hidden && !state.finished){
+      const ae=document.activeElement;
+      if(ae && ae.classList.contains('cfg-btn')){
+        isFocused=false;
+        els.wrapper.classList.remove('focused');
+        els.focus.classList.remove('hidden');
+        els.caret.style.display='none';
+        return;
+      }
+      if(els.result.classList.contains('visible')) return;
+      blurTest();
+    }
+  },100);
+});
+
+syncConfigUI();
+newTest();
+focusTest();
+setTimeout(()=>updateCaret(true),100);
+</script>
+</body>
+</html>
